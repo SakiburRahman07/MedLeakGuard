@@ -121,11 +121,12 @@ pytest
 python -m build
 ```
 
-Pytest is configured to keep its temporary files and cache in the
-project-local `.pytest-tmp/` and `.pytest-cache-local/` directories. This
-avoids Windows permission errors caused by an inaccessible system temporary
-directory or a stale `.pytest_cache`. Both directories are disposable and
-excluded from Git. You do not need to run the tests as Administrator.
+Pytest assigns every run a unique project-local `.pytest-run-*` temporary
+directory and disables its nonessential disk cache. This avoids Windows
+permission errors caused by an inaccessible system temporary directory,
+stale cache, or a previous process owning the prior test directory. The
+directories are disposable and excluded from Git. You do not need to run the
+tests as Administrator.
 
 For v0.1.0, the current suite contains 31 passing tests and enforces at least 85% core
 coverage. A successful run reports no Ruff or mypy errors, all tests passing, and a wheel

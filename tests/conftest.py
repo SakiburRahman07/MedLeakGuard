@@ -3,6 +3,7 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from pathlib import Path
+from uuid import uuid4
 
 import numpy as np
 import pandas as pd
@@ -10,6 +11,12 @@ import pytest
 from PIL import Image
 
 from medleakguard.config import AuditConfig
+
+
+def pytest_configure(config: pytest.Config) -> None:
+    """Give each run an isolated base directory that never needs prior cleanup."""
+    if config.option.basetemp is None:
+        config.option.basetemp = Path.cwd() / f".pytest-run-{uuid4().hex}"
 
 
 @pytest.fixture
