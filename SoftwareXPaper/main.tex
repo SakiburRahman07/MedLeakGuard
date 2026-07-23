@@ -1,0 +1,601 @@
+%%
+%% SoftwareX original software article
+%%
+\documentclass[preprint,12pt,a4paper]{elsarticle}
+
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{amssymb}
+\usepackage{array}
+\usepackage{booktabs}
+\usepackage{microtype}
+\usepackage{tabularx}
+\usepackage{xurl}
+\usepackage{hyperref}
+
+\hypersetup{
+  colorlinks=true,
+  linkcolor=black,
+  citecolor=black,
+  urlcolor=blue
+}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{0.45em}
+\newcommand{\code}[1]{\texttt{#1}}
+\newcommand{\doi}[1]{\href{https://doi.org/#1}{doi:#1}}
+\newcolumntype{Y}{>{\raggedright\arraybackslash}X}
+
+\journal{SoftwareX}
+
+\begin{document}
+
+\begin{frontmatter}
+
+\title{MedLeakGuard: Auditable leakage detection and component-safe splitting for medical-imaging datasets}
+
+\author[aff1]{Md Sakibur Rahman\corref{cor1}}
+\author[aff1]{Md Kawsarul Islam Zunayed}
+\cortext[cor1]{Corresponding author}
+\address[aff1]{\textit{TODO: insert institutional affiliation and postal address before submission}}
+
+\begin{abstract}
+Medical-imaging evaluations can be optimistic when related images, patients, lesions,
+examinations, or datasets cross experimental partitions. MedLeakGuard is an open-source
+Python toolkit that audits these relations before model training and constructs
+component-safe splits. It combines deterministic manifest validation, byte and
+decoded-pixel hashes, perceptual candidate search, pair verification, typed evidence
+graphs, multilevel audits, pseudonymous exports, and provenance capture. Hard evidence
+defines indivisible components, while soft evidence remains available for review. In a
+seeded 36-sample demonstration, MedLeakGuard recovered all five declared injected image
+pairs, formed 15 hard components, quarantined four conflicted samples, and left no hard
+component divided across repaired splits. The software runs offline on a CPU and does not
+require a trained model.
+\end{abstract}
+
+\begin{keyword}
+medical imaging \sep data leakage \sep dataset auditing \sep duplicate detection \sep
+safe data splitting \sep reproducibility
+\end{keyword}
+
+\end{frontmatter}
+
+\section*{Required metadata}
+
+\section*{Current code version}
+
+\begin{table}[!ht]
+\caption{Code metadata for MedLeakGuard v0.1.0.}
+\label{tab:code-metadata}
+\small
+\begin{tabularx}{\textwidth}{@{}p{0.07\textwidth}p{0.31\textwidth}Y@{}}
+\toprule
+\textbf{Nr.} & \textbf{Code metadata description} & \textbf{Current value} \\
+\midrule
+C1 & Current code version & v0.1.0 \\
+C2 & Permanent link to the code used for this version &
+\url{https://github.com/SakiburRahman07/MedLeakGuard/tree/540f2b795d1ff5a4a88038a208d136c04423f91a} \\
+C3 & Legal code license & Apache License 2.0 \\
+C4 & Code versioning system & Git \\
+C5 & Languages, tools, and services & Python; NetworkX; NumPy; pandas; Pillow;
+scikit-image; scikit-learn; Pydantic; Typer; Jinja2; Plotly \\
+C6 & Operating environment and dependencies & Python 3.10 or newer. Core audits run
+offline on CPU. DICOM pixel decoding, OpenCV ORB, wavelet hashes, FAISS, and PyTorch
+adapters are optional extras. \\
+C7 & Developer documentation & \url{https://github.com/SakiburRahman07/MedLeakGuard#readme} \\
+C8 & Support email & \textit{TODO: insert a maintained support email before submission} \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\section{Motivation and significance}
+\label{sec:motivation}
+
+Data leakage weakens an evaluation when information available to a model during
+development would not be available for the intended prediction task. The problem is
+widespread in machine-learning research and can yield conclusions that do not reproduce
+under a valid split \cite{kapoor2023}. Medical images make split design unusually
+difficult because a table row is rarely an independent clinical unit. One patient can
+contribute several examinations, each examination can contain multiple studies and
+series, and one lesion can appear in images acquired at different visits. Tampu et al.
+measured test-accuracy inflation from 5 to 30 percentage points when slices from the same
+optical coherence tomography volume crossed training and test partitions
+\cite{tampu2022}. Guidance for radiology machine learning therefore recommends separating
+data at the patient level, and sometimes at the institution level, according to the
+intended generalization setting \cite{rouzrokh2022}.
+
+Image identity alone is also difficult to define. The same pixels may be stored under a
+new filename or lossless format, while a resized, recompressed, contrast-adjusted, or
+cropped image no longer has the same file hash. Tiled pathology studies have shown that
+subject overlap can substantially inflate validation scores even when the rows are not
+byte-identical \cite{bussola2021}. Medical images can retain enough biometric signal for
+patient re-identification even after conventional identifiers are removed
+\cite{packhauser2022}. A useful audit must therefore keep image evidence and clinical
+identity evidence separate, preserve uncertainty, and avoid exposing identifiers in the
+report produced for review.
+
+Leakage is not limited to duplicated content. Site, scanner, path, and acquisition
+metadata can act as shortcuts. Chest-radiograph models have identified the source
+hospital almost perfectly and performed less reliably at external institutions
+\cite{zech2018}. In another study, balancing patient and health-care process variables
+reduced hip-fracture prediction from an area under the curve of 0.78 to 0.52
+\cite{badgeley2019}. These results motivate checks for target-bearing paths, fragmented
+clinical entities, temporal inversions, source overlap, and metadata-only predictability.
+They also motivate reporting distribution shift separately from duplicate leakage because
+the two findings call for different responses.
+
+Existing tools address parts of this problem. Deepchecks provides general tests for data
+and model validation \cite{chorev2022}, while confident learning and its Cleanlab
+implementation focus on possible label errors \cite{northcutt2021}. DataSAIL constructs
+similarity-aware splits through constrained optimization and has been evaluated on
+biomolecular data \cite{joeres2025}. MedLeakGuard has a narrower, image-oriented purpose:
+it joins multilevel medical identities, exact and perceptual image evidence, provenance
+checks, privacy-aware exports, and component-level split repair in one offline workflow.
+Its goal is not to replace dataset-specific scientific judgment. It gives researchers a
+traceable account of why two records may be related and prevents relations marked as hard
+from being broken merely to improve class balance.
+
+A user supplies a manifest or an image folder, selects the available identity columns and
+audit policy, and runs a command such as
+\code{medleakguard run --config config.yaml}. The output contains machine-readable
+findings, repaired assignments, metrics, a self-contained HTML report, and a provenance
+manifest. The same workflow is available through the Python API. No model training,
+external service, or upload of the source images is required.
+
+\section{Software description}
+\label{sec:software}
+
+\subsection{Architecture}
+
+MedLeakGuard follows a stage-oriented architecture (Fig.~\ref{fig:architecture}).
+Inexpensive candidate generation precedes detailed verification, and hard relations remain
+separate from evidence that still needs human review. In a dense dataset, a permissive
+similarity threshold can produce long chains of plausible pairs. Those chains should not
+automatically become one split component.
+
+\begin{figure}[!ht]
+\centering
+\small
+\setlength{\tabcolsep}{3pt}
+\begin{tabular}{ccccc}
+\fbox{\parbox{0.23\textwidth}{\centering
+\textbf{Ingest}\\Validate schema, files, decoders, and metadata}}
+& $\rightarrow$ &
+\fbox{\parbox{0.23\textwidth}{\centering
+\textbf{Fingerprint}\\Canonical pixels, exact hashes, perceptual hashes}}
+& $\rightarrow$ &
+\fbox{\parbox{0.23\textwidth}{\centering
+\textbf{Candidate search}\\Hash groups, BK-tree, optional nearest neighbours}}
+\\[1.2em]
+\multicolumn{5}{c}{$\downarrow$}\\[0.6em]
+\fbox{\parbox{0.23\textwidth}{\centering
+\textbf{Report and provenance}\\Tables, HTML, hashes, environment}}
+& $\leftarrow$ &
+\fbox{\parbox{0.23\textwidth}{\centering
+\textbf{Audit and split}\\Findings, hard components, repaired assignments}}
+& $\leftarrow$ &
+\fbox{\parbox{0.23\textwidth}{\centering
+\textbf{Pair verification}\\SSIM, NCC, orientation, optional ORB}}
+\end{tabular}
+\caption{MedLeakGuard's processing stages. Raw identifiers remain available only to the
+local run. Exported tables use pseudonymous tokens unless the user explicitly selects
+plain mode.}
+\label{fig:architecture}
+\end{figure}
+
+The canonical manifest requires \code{sample\_id}, \code{path}, and
+\code{dataset\_id}. Optional columns describe the current split, label, patient, lesion,
+exam, study, series, institution, device, acquisition time, source version, license, and
+derivation. CSV, JSON, JSONL, and Parquet inputs are accepted. Folder discovery is
+deterministic for common raster formats and configured DICOM extensions. Validation checks
+identifier uniqueness, file availability, decodability, timestamps, known split values,
+and conflicting records. Missing entity identifiers remain missing. The software never
+interprets a missing patient identifier as evidence that the sample belongs to a new
+patient.
+
+The default privacy mode transforms configured identifiers with HMAC-SHA-256 and
+pseudonymizes path fields. HMAC follows a secret-key construction rather than an
+unkeyed lookup-friendly digest \cite{nist2008}. The key can be supplied through
+\code{MEDLEAKGUARD\_ID\_KEY}; otherwise the run creates a restricted key file in a private
+subdirectory. The report contains no image thumbnails by default. These measures provide
+pseudonymization, not anonymization. Image content and auxiliary information can still
+carry identity, and operational paths in configuration or provenance files should be
+reviewed before public sharing.
+
+\subsection{Image evidence and candidate verification}
+
+Raster images are decoded after applying EXIF orientation. MedLeakGuard records the
+array shape, mode, data type, bit depth, and a versioned canonical representation before
+computing a decoded-pixel SHA-256 digest. This digest links lossless re-encodings that
+produce the same normalized array, while a raw SHA-256 digest detects identical files.
+The core also computes perceptual hash and difference hash values. Optional adapters add a
+wavelet hash, ORB features, or nearest-neighbour evidence when their dependencies are
+installed. Single-frame DICOM pixel arrays can be fingerprinted when a local decoder
+supports the transfer syntax. Multi-frame and volumetric pixel matching are outside the
+scope of v0.1.0.
+
+Candidate generation avoids a default all-pairs comparison. Exact digests are grouped,
+and perceptual hashes are queried within a Hamming radius using a BK-tree
+\cite{burkhard1973}. Perceptual hashing supplies compact content-derived signatures for
+image search, but a short hash is not proof that two medical images have the same clinical
+origin \cite{monga2006}. MedLeakGuard therefore verifies each candidate with dimension and
+aspect-ratio checks, deterministic resizing, the structural similarity index (SSIM)
+\cite{wang2004}, and normalized cross-correlation. Optional orientation search and ORB
+geometry \cite{rublee2011} can be enabled for transformed images.
+
+Raw-file equality and canonical-pixel equality are hard relations. A perceptual candidate
+becomes hard only when its hash distance and at least one verification score satisfy the
+configured policy. Less conclusive evidence remains soft or ambiguous. The default
+thresholds are starting policies, not universal medical-imaging constants. They should be
+calibrated for the modality, acquisition process, and cost of a false merge.
+
+\subsection{Evidence graph, audits, and safe splitting}
+
+The verified relations are joined with manifest identities in a NetworkX graph
+\cite{hagberg2008}. Sample nodes connect to available patient, lesion, exam, study,
+series, institution, device, dataset, and source-version nodes. Derivation and verified
+image relations connect samples directly. Connected components of the retained hard-edge
+subgraph are the atomic units used by the splitter. Soft and ambiguous pairs are reported
+without merging their chains into those components.
+
+The audit layer emits structured findings rather than a single leakage score
+(Table~\ref{tab:findings}). Each record contains pseudonymous endpoints, relation,
+hard/soft/ambiguous status, confidence, evidence values, the thresholds and detector
+version used, split and dataset context, and a recommended action. Availability is
+explicit when a check cannot run because the input lacks the required metadata.
+
+\begin{table}[!ht]
+\caption{Finding taxonomy used in machine-readable outputs.}
+\label{tab:findings}
+\small
+\begin{tabularx}{\textwidth}{@{}p{0.12\textwidth}Y@{}}
+\toprule
+\textbf{Level} & \textbf{Interpretation} \\
+\midrule
+L0--L2 & Same raw file, same canonical pixels, or verified near-image relation \\
+L3 & Patient, lesion, exam, study, or series fragmented across existing splits \\
+L4 & Violation of a configured forward-time order \\
+L5 & Verified overlap between named source datasets \\
+L6 & Conflicting labels inside a hard component \\
+L7 & Target-bearing path or non-feature metadata \\
+L8 & Exploratory metadata-only shortcut risk \\
+L9 & Missing source URI, version, or license information \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+The metadata-only diagnostic one-hot encodes selected non-image fields, fits logistic
+regression, and uses group-aware cross-validation when an identity column is available.
+A seeded permutation procedure tests whether its balanced accuracy exceeds shuffled-label
+results. The output is kept separate from distribution-shift summaries. It should be read
+as an exploratory warning because predictability alone does not establish a causal
+shortcut.
+
+For split generation or repair, MedLeakGuard assigns each hard component to exactly one
+destination. The default ratios are 0.70/0.15/0.15 with seed 42. A deterministic greedy
+pass considers component size, label balance, and, in repair mode, movement from the
+existing assignment. Single-component local moves refine the result. A component with
+conflicting labels is quarantined by default. Locked test assignments and forward-time
+splitting are optional, and infeasible cases produce a conflict record. The implementation
+does not break a hard component to satisfy a ratio or balance target.
+
+\subsection{Interfaces, reporting, and provenance}
+
+The command-line interface provides \code{validate}, \code{ingest},
+\code{fingerprint}, \code{audit}, \code{split}, \code{report}, \code{run},
+\code{demo}, and \code{benchmark}. The public Python interface exposes
+\code{AuditConfig.from\_yaml(path)} and \code{Auditor(config).run()}, which returns an
+\code{AuditResult} containing the run directory, output paths, metrics, finding count, and
+report path. Core dependencies are installed with the package. DICOM, OpenCV, wavelet,
+embedding, and FAISS imports remain lazy and return installation guidance when an enabled
+feature is unavailable.
+
+A complete run exports CSV, JSON, YAML, and Parquet artifacts plus a self-contained
+Jinja2/Plotly HTML report. The report presents check availability, finding counts,
+components, overlap, fragmentation, split movement, quarantine, resources, and
+recommendations without loading remote scripts. The final provenance manifest records the
+input hash, per-file raw and pixel digests, configuration hash, package and Git versions,
+dependency versions, seed, timestamps, dataset source and license fields, and hashes of
+the other exported artifacts. This record ties an audit result to the data and software
+state that produced it.
+
+\section{Illustrative example}
+\label{sec:example}
+
+The repository includes a seeded synthetic generator so that reviewers can exercise the
+complete workflow without obtaining medical data. The example contains smooth
+medical-style grayscale patterns rather than patient images. It injects a byte copy, a
+lossless pixel re-save, JPEG recompression, resizing, intensity or blur transformation,
+cross-patient and cross-lesion split fragmentation, a cross-dataset copy, a label
+conflict, and target-bearing path metadata. Ground truth is stored separately from the
+manifest consumed by the auditor.
+
+After installation, the example is reproduced with:
+
+\begin{verbatim}
+medleakguard demo --output outputs/demo
+\end{verbatim}
+
+The recorded v0.1.0 run used Python 3.12 on Windows and processed 36 manifest rows. It
+generated and verified 478 unique candidate pairs in 17.44~s with a peak resident memory
+measurement of 211.75~MiB. The candidate count is intentionally high because the small
+synthetic images share visual structure. MedLeakGuard produced 631 findings: 63 hard, 285
+soft, and 283 ambiguous. These counts describe the review workload in this deliberately
+contaminated example. They are not estimates of precision or prevalence in a clinical
+dataset.
+
+All five image pairs declared in the synthetic ground truth were recovered. The byte copy
+was an L0 hard relation, the lossless re-save was L1, and the JPEG, resized, and
+intensity/blur variants were verified as hard L2 relations. The initial manifest
+fragmented every observed patient and lesion across existing splits. Component-level
+repair formed 15 hard components, moved 23 of 36 samples, and quarantined four samples
+belonging to a conflicting-label component. The repaired assignments placed 19 samples in
+training, seven in validation, and six in test. No hard component appeared in more than
+one of these destinations, and observed patient, lesion, exam, study, and series
+fragmentation was zero after repair.
+
+\begin{table}[!ht]
+\caption{Functional results from the bundled synthetic demonstration.}
+\label{tab:demo}
+\small
+\begin{tabularx}{\textwidth}{@{}Y r@{}}
+\toprule
+\textbf{Recorded quantity} & \textbf{Value} \\
+\midrule
+Manifest samples & 36 \\
+Unique candidates / verified pairs & 478 / 478 \\
+Findings (hard / soft / ambiguous) & 631 (63 / 285 / 283) \\
+Recovered declared image pairs & 5 of 5 \\
+Hard components & 15 \\
+Moved / quarantined samples & 23 / 4 \\
+Hard components divided across repaired splits & 0 \\
+Runtime / peak resident memory & 17.44~s / 211.75~MiB \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+The metadata-only diagnostic reached balanced accuracy 0.679, but its 20-permutation
+test gave \(p=0.190\). MedLeakGuard therefore did not emit an L8 shortcut finding. The
+report thus retains the diagnostic value without converting a non-significant result into
+a leakage claim. Provenance completeness was 1.0 for both
+synthetic sources. A scan of the public report, log, and finding table found none of the
+raw synthetic sample, patient, or lesion identifiers.
+
+The automated test suite covers configuration, manifest formats, corrupt inputs, privacy
+and key handling, exact and perceptual fingerprints, candidate generation, verification,
+graphs, audits, conflict handling, splitting, provenance, benchmarking, and end-to-end
+report generation. On the same Python 3.12 environment, 31 tests passed with 86.49\%
+branch-aware coverage, above the configured 85\% floor. The repository also defines CI
+jobs for Python 3.10 through 3.13 on Linux and smoke tests on Windows and macOS.
+
+\section{Impact}
+\label{sec:impact}
+
+MedLeakGuard places leakage analysis before model fitting. Patient overlap or duplicated
+records are otherwise easy to notice only after an unexpectedly strong score attracts
+scrutiny. A model-independent audit is inexpensive to repeat, can accompany a data
+release, and gives reviewers evidence they can inspect without rerunning a training
+pipeline. The output also records unavailable checks. A dataset without patient
+identifiers can pass file validation, but it cannot be reported as patient-independent.
+
+The evidence graph gives researchers a practical way to state the unit of independence.
+For one study, patient identity may be the hard boundary. Another may require lesion,
+study, derivation, or cross-dataset image relations as well. The graph stores these
+relations alongside image evidence and converts only hard relations into split
+components. As a result, class-ratio pressure cannot silently separate two samples that
+the audit has already identified as inseparable. At the same time, a chain of weak
+perceptual similarities remains reviewable instead of collapsing a large fraction of the
+dataset into one component.
+
+This representation supports research questions that are awkward to study with folder
+counts alone. Investigators can measure how an evaluation changes when the hard relation
+policy changes, compare image-level and lesion-level independence, quantify overlap
+between dataset versions, or calculate a downstream metric difference between a naive
+split and a repaired split. The provenance output makes those choices recoverable. This
+is especially useful when public datasets are renamed, repackaged, or merged and their
+original identifiers are incomplete.
+
+The software is complementary to general validation and splitting packages. Deepchecks
+tests a broad range of data and model conditions, Cleanlab targets label quality, and
+DataSAIL optimizes similarity-aware partitions. MedLeakGuard concentrates on the evidence
+available in medical-image collections and on the path from audit to a reviewable split
+repair. Its hard/soft distinction is deliberately conservative: embedding-only evidence
+does not prove duplication, and expensive optional checks do not alter the core CPU
+workflow unless the user enables them.
+
+The available evidence supports software operation and reproducibility, not a claim of
+clinical accuracy or superiority over other duplicate detectors. The quick benchmark
+bundled with the repository is a smoke profile with 40 base images at two contamination
+rates. Its two runs took between 18.54 and 20.48~s and used between 196.79 and
+235.31~MiB peak resident memory. Reusing a compatible fingerprint cache shortened the
+fingerprint stage by factors from 8.85 to 14.72. Several transformation categories contain
+too few untouched test pairs
+for a stable performance estimate, so the manuscript does not use their precision or
+recall as headline results.
+
+Several boundaries remain. Default similarity thresholds require modality-specific
+calibration, and resized whole-image comparison does not implement arbitrary crop-overlap
+alignment. DICOM pixel support is limited to locally decodable single frames; arbitrary
+three-dimensional and multi-frame comparison is unsupported. The metadata diagnostic is
+exploratory, and HMAC tokens do not remove identity signal from the images themselves.
+The current splitter uses greedy component assignment followed by local moves rather than
+a global optimum. Finally, the demonstrated results are synthetic. Configurations and
+preparation scripts are supplied for ISIC, HAM10000/ISIC overlap, and NIH metadata, but no
+real-dataset or model-impact result is claimed here.
+
+MedLeakGuard is an alpha research release. No clinical deployment, regulatory
+certification, commercial use, or independent adoption is claimed. For v0.1.0, the
+practical contribution is the audit record: it states what was checked, what could not be
+checked, which evidence made a relation hard, and how that evidence constrained the split.
+
+\section{Conclusions}
+\label{sec:conclusions}
+
+MedLeakGuard combines image fingerprints, multilevel medical identities, provenance
+checks, an evidence graph, and component-level splitting in one offline Python workflow.
+The bundled example executes the complete path from a contaminated manifest to
+pseudonymous findings, quarantine, repaired assignments, an HTML report, and hashed
+provenance on a CPU. Evidence marked as hard defines the unit that must remain intact.
+
+The software is ready for dataset-quality studies, but its detector thresholds and
+split policies still need evaluation on representative modalities and institutions.
+Near-term work will focus on source-separated benchmark calibration, external medical
+datasets, baseline and ablation comparisons, stronger crop and geometry handling, and
+volume-aware DICOM support. Such studies can establish where the conservative policies of
+v0.1.0 transfer and where modality-specific policies are necessary.
+
+\section*{Acknowledgements}
+
+No acknowledgements were provided for this draft.
+
+\section*{Data and code availability}
+
+The source code, synthetic generator, tests, configurations, and reproduction scripts are
+available at \url{https://github.com/SakiburRahman07/MedLeakGuard}. The illustrative
+example uses only generated data. No patient images or restricted medical datasets are
+distributed with the software.
+
+\section*{Ethics statement}
+
+The software demonstration and results reported in this article use synthetic images and
+do not involve human participants, identifiable patient data, or animal experiments.
+Researchers applying the software to medical datasets remain responsible for the
+approvals, data-use agreements, privacy controls, and licenses that govern those data.
+
+\section*{Funding}
+
+\textit{TODO: insert the applicable funding statement, or state that the work received no
+specific grant from funding agencies in the public, commercial, or not-for-profit
+sectors.}
+
+\section*{CRediT authorship contribution statement}
+
+\textit{TODO: confirm and insert the roles of Md Sakibur Rahman and Md Kawsarul Islam
+Zunayed before submission.}
+
+\section*{Declaration of competing interest}
+
+\textit{TODO: both authors must confirm the journal's competing-interest statement before
+submission.}
+
+\section*{Declaration of generative AI and AI-assisted technologies in the writing process}
+
+During preparation of this manuscript, the authors used OpenAI Codex to assist with
+repository inspection, literature discovery, drafting, language editing, and LaTeX
+formatting. The authors are responsible for verifying the cited sources, reviewing and
+editing the manuscript, and taking responsibility for its final content.
+
+\begin{thebibliography}{00}
+
+\bibitem{kapoor2023}
+S. Kapoor and A. Narayanan,
+Leakage and the reproducibility crisis in machine-learning-based science,
+Patterns 4 (9) (2023) 100804.
+\doi{10.1016/j.patter.2023.100804}.
+
+\bibitem{tampu2022}
+I.E. Tampu, A. Eklund, and N. Haj-Hosseini,
+Inflation of test accuracy due to data leakage in deep learning-based
+classification of OCT images,
+Scientific Data 9 (2022) 580.
+\doi{10.1038/s41597-022-01618-6}.
+
+\bibitem{rouzrokh2022}
+P. Rouzrokh, B. Khosravi, S. Faghani, et al.,
+Mitigating bias in radiology machine learning: 1. Data handling,
+Radiology: Artificial Intelligence 4 (5) (2022) e210290.
+\doi{10.1148/ryai.210290}.
+
+\bibitem{bussola2021}
+N. Bussola, A. Marcolini, V. Maggio, G. Jurman, and C. Furlanello,
+AI slipping on tiles: Data leakage in digital pathology,
+in: Pattern Recognition, ICPR International Workshops and Challenges,
+Lecture Notes in Computer Science 12661, Springer, 2021, pp. 167--182.
+\doi{10.1007/978-3-030-68763-2_13}.
+
+\bibitem{packhauser2022}
+K. Packh\"auser, S. G\"undel, N. M\"unster, C. Syben, V. Christlein, and
+A. Maier,
+Deep learning-based patient re-identification is able to exploit the biometric
+nature of medical chest X-ray data,
+Scientific Reports 12 (2022) 14851.
+\doi{10.1038/s41598-022-19045-3}.
+
+\bibitem{zech2018}
+J.R. Zech, M.A. Badgeley, M. Liu, A.B. Costa, J.J. Titano, and E.K. Oermann,
+Variable generalization performance of a deep learning model to detect pneumonia
+in chest radiographs: A cross-sectional study,
+PLOS Medicine 15 (11) (2018) e1002683.
+\doi{10.1371/journal.pmed.1002683}.
+
+\bibitem{badgeley2019}
+M.A. Badgeley, J.R. Zech, L. Oakden-Rayner, et al.,
+Deep learning predicts hip fracture using confounding patient and healthcare
+variables,
+npj Digital Medicine 2 (2019) 31.
+\doi{10.1038/s41746-019-0105-1}.
+
+\bibitem{chorev2022}
+S. Chorev, P. Tannor, D. Ben Israel, et al.,
+Deepchecks: A library for testing and validating machine learning models and data,
+Journal of Machine Learning Research 23 (285) (2022) 1--6.
+\url{https://www.jmlr.org/papers/v23/22-0281.html}.
+
+\bibitem{northcutt2021}
+C.G. Northcutt, L. Jiang, and I.L. Chuang,
+Confident learning: Estimating uncertainty in dataset labels,
+Journal of Artificial Intelligence Research 70 (2021) 1373--1411.
+\doi{10.1613/jair.1.12125}.
+
+\bibitem{joeres2025}
+R. Joeres, D.B. Blumenthal, and O.V. Kalinina,
+Data splitting to avoid information leakage with DataSAIL,
+Nature Communications 16 (2025) 3337.
+\doi{10.1038/s41467-025-58606-8}.
+
+\bibitem{nist2008}
+National Institute of Standards and Technology,
+The Keyed-Hash Message Authentication Code (HMAC), FIPS PUB 198-1, 2008.
+\doi{10.6028/NIST.FIPS.198-1}.
+
+\bibitem{monga2006}
+V. Monga and B.L. Evans,
+Perceptual image hashing via feature points: Performance evaluation and tradeoffs,
+IEEE Transactions on Image Processing 15 (11) (2006) 3452--3465.
+\doi{10.1109/TIP.2006.881948}.
+
+\bibitem{burkhard1973}
+W.A. Burkhard and R.M. Keller,
+Some approaches to best-match file searching,
+Communications of the ACM 16 (4) (1973) 230--236.
+\doi{10.1145/362003.362025}.
+
+\bibitem{wang2004}
+Z. Wang, A.C. Bovik, H.R. Sheikh, and E.P. Simoncelli,
+Image quality assessment: From error visibility to structural similarity,
+IEEE Transactions on Image Processing 13 (4) (2004) 600--612.
+\doi{10.1109/TIP.2003.819861}.
+
+\bibitem{rublee2011}
+E. Rublee, V. Rabaud, K. Konolige, and G. Bradski,
+ORB: An efficient alternative to SIFT or SURF,
+in: 2011 IEEE International Conference on Computer Vision, 2011, pp. 2564--2571.
+\doi{10.1109/ICCV.2011.6126544}.
+
+\bibitem{hagberg2008}
+A.A. Hagberg, D.A. Schult, and P.J. Swart,
+Exploring network structure, dynamics, and function using NetworkX,
+in: Proceedings of the 7th Python in Science Conference, 2008, pp. 11--15.
+\doi{10.25080/TCWV9851}.
+
+\end{thebibliography}
+
+\section*{Current executable software version}
+
+MedLeakGuard v0.1.0 is distributed as a Python source package and a platform-independent
+wheel. The executable entry point is \code{medleakguard}. A source installation is created
+with \code{python -m pip install -e .}; the development and reproduction environment uses
+\code{python -m pip install -e ".[dev]"}. The repository also contains a Dockerfile and a
+Colab notebook for the synthetic demonstration.
+
+\end{document}
+\endinput
