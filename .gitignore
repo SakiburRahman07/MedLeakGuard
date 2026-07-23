@@ -4,9 +4,12 @@ __pycache__/
 *.egg-info/
 .coverage
 .pytest_cache/
+.pytest-tmp/
+.pytest-cache-local/
 .mypy_cache/
 .ruff_cache/
 .venv/
+.venv-broken*/
 venv/
 dist/
 build/
@@ -17,4 +20,3 @@ data/
 .private/
 **/.private/
 *.zip
-

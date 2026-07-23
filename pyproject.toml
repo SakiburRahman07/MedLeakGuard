@@ -111,7 +111,8 @@ follow_imports = "skip"
 ignore_errors = true
 
 [tool.pytest.ini_options]
-addopts = "--strict-markers --cov=medleakguard --cov-report=term-missing --cov-fail-under=85"
+addopts = "--strict-markers --basetemp=.pytest-tmp --cov=medleakguard --cov-report=term-missing --cov-fail-under=85"
+cache_dir = ".pytest-cache-local"
 testpaths = ["tests"]
 markers = ["integration: end-to-end tests"]
 

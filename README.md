@@ -22,30 +22,148 @@ splits without breaking high-confidence components.
 - HMAC pseudonyms by default and no report thumbnails.
 - Self-contained HTML, Parquet/CSV/JSON outputs, controlled benchmarks, and provenance.
 
-## Five-minute local demo
+## Create a virtual environment and install
 
-Python 3.10 or newer is required.
+Python 3.10 or newer is required. Run the commands from the repository root so the
+environment is created at `.venv` and remains isolated from other Python projects.
 
-```bash
-python -m pip install -e .
-medleakguard demo --output outputs/demo
+### Windows PowerShell
+
+```powershell
+Set-Location D:\SoftwareX\MedLeakGuard
+python -m venv .venv
+.\.venv\Scripts\Activate.ps1
+python -m pip install --upgrade pip
+python -m pip install -e ".[dev]"
 ```
 
-Open `outputs/demo/audit_report.html`. The demo needs no account, download, dataset, GPU, or
-external service.
+If PowerShell blocks activation, allow the script for the current terminal only:
 
-## Installation
+```powershell
+Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass
+.\.venv\Scripts\Activate.ps1
+```
+
+If Windows reports `Unable to create process`, the environment still points
+to a Python installation that was removed or is no longer accessible. Install
+Python 3.10 or newer, preserve the old environment, and recreate it:
+
+```powershell
+Rename-Item .venv .venv-broken
+python --version
+python -m venv .venv
+.\.venv\Scripts\Activate.ps1
+python -m pip install --upgrade pip
+python -m pip install -e ".[dev]"
+```
+
+Only remove `.venv-broken` after the new environment passes the tests.
+
+### Linux or macOS
 
 ```bash
-python -m pip install .
-python -m pip install ".[dicom]"       # DICOM headers and available pixel decoders
-python -m pip install ".[opencv]"      # ORB verification
-python -m pip install ".[embeddings]"  # optional ResNet-18 candidate evidence
-python -m pip install ".[dev]"         # contributors
+cd /path/to/MedLeakGuard
+python3 -m venv .venv
+source .venv/bin/activate
+python -m pip install --upgrade pip
+python -m pip install -e ".[dev]"
+```
+
+The prompt normally displays `(.venv)` while the environment is active. Use `deactivate`
+to leave it. In a later terminal, activate the existing environment again rather than
+recreating it:
+
+```powershell
+# Windows PowerShell
+.\.venv\Scripts\Activate.ps1
+```
+
+```bash
+# Linux or macOS
+source .venv/bin/activate
+```
+
+For a runtime-only installation, replace the development install with
+`python -m pip install -e .`. Optional extras can be installed as needed:
+
+```bash
+python -m pip install -e ".[dicom]"       # DICOM headers and available pixel decoders
+python -m pip install -e ".[opencv]"      # ORB verification
+python -m pip install -e ".[embeddings]"  # optional ResNet-18 candidate evidence
 ```
 
 Optional stacks are imported only when enabled. An unavailable optional feature returns an
 actionable error rather than silently changing the audit.
+
+## Five-minute local demo
+
+With the virtual environment active:
+
+```bash
+medleakguard --version
+medleakguard --help
+medleakguard demo --output outputs/demo
+```
+
+The expected version for this release is `0.1.0`. Open `outputs/demo/audit_report.html`
+after completion. The demo needs no account, download, medical dataset, GPU, or external
+service.
+
+## Verify that the project is working
+
+Run the complete quality and test suite from the activated virtual environment:
+
+```bash
+ruff check .
+ruff format --check .
+mypy src/medleakguard
+pytest
+python -m build
+```
+
+Pytest is configured to keep its temporary files and cache in the
+project-local `.pytest-tmp/` and `.pytest-cache-local/` directories. This
+avoids Windows permission errors caused by an inaccessible system temporary
+directory or a stale `.pytest_cache`. Both directories are disposable and
+excluded from Git. You do not need to run the tests as Administrator.
+
+For v0.1.0, the current suite contains 31 passing tests and enforces at least 85% core
+coverage. A successful run reports no Ruff or mypy errors, all tests passing, and a wheel
+plus source archive under `dist/`.
+
+For a shorter end-to-end check:
+
+```bash
+medleakguard --version
+medleakguard --help
+medleakguard demo --output outputs/demo
+```
+
+The demo is working when `outputs/demo/audit_report.html` and the documented CSV, JSON, and
+Parquet outputs are present and nonempty.
+
+## Run the current quick benchmark
+
+Regenerate the benchmark after changing code so its outputs correspond to the current
+implementation:
+
+```bash
+medleakguard benchmark --config configs/benchmark_quick.yaml
+```
+
+The updated quick profile runs controlled contamination at 1% and 5% and writes:
+
+- `outputs/benchmark_quick/benchmark_metrics.csv`;
+- `outputs/benchmark_quick/scalability_metrics.csv`;
+- `outputs/benchmark_quick/benchmark_summary.json`.
+
+The paper profile retains the requested 1k, 5k, 10k, and 25k scalability sizes:
+
+```bash
+medleakguard benchmark --config configs/benchmark_paper.yaml
+```
+
+The paper profile is intentionally compute-intensive.
 
 ## CLI and Python
 
@@ -141,4 +259,3 @@ result is supplied unless the permitted local data and computation are actually 
 
 Citation metadata are in [CITATION.cff](CITATION.cff). Release archiving guidance is in
 [docs/releasing.md](docs/releasing.md). Licensed under Apache-2.0; see [LICENSE](LICENSE).
-
