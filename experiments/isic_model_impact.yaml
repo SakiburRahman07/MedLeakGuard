@@ -1,0 +1,17 @@
+# SPDX-License-Identifier: Apache-2.0
+audit_config: ../configs/isic2019.yaml
+output_dir: ../outputs/isic_model_impact
+profile: quick
+seeds: [17, 42, 73]
+epochs:
+  quick: 2
+  paper: 30
+batch_size:
+  quick: 16
+  paper: 64
+learning_rate: 0.0003
+weight_decay: 0.0001
+image_size: 224
+weights: none
+bootstrap_iterations: 1000
+

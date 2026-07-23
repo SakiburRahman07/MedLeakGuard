@@ -1,0 +1,15 @@
+# SPDX-License-Identifier: Apache-2.0
+# Prepare one canonical manifest with dataset_id values `ham10000` and `isic`.
+input:
+  manifest: ../data/ham_isic/canonical_manifest.csv
+  data_root: ../data/ham_isic
+privacy:
+  mode: hash
+audit:
+  shortcut_test: false
+splitting:
+  mode: generate
+runtime:
+  output_dir: ../outputs/ham_isic_overlap
+  seed: 42
+

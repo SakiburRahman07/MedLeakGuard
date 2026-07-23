@@ -1,0 +1,26 @@
+# SPDX-License-Identifier: Apache-2.0
+# Point manifest to a locally permitted ISIC ground-truth/metadata join.
+input:
+  manifest: ../data/isic2019/ISIC_2019_Training_GroundTruth.csv
+  data_root: ../data/isic2019/ISIC_2019_Training_Input
+  column_mapping:
+    image: sample_id
+    lesion_id: lesion_id
+  one_hot_label_columns: [MEL, NV, BCC, AK, BKL, DF, VASC, SCC, UNK]
+  path_from_sample_id: true
+  path_extension: .jpg
+privacy:
+  mode: hash
+verification:
+  multi_orientation: false
+audit:
+  entity_columns: [lesion_id]
+  metadata_fields: [dataset_id, institution_id, device_id]
+  permutation_count: 1000
+splitting:
+  mode: repair
+  hard_identity_columns: [lesion_id]
+runtime:
+  output_dir: ../outputs/isic2019
+  seed: 42
+

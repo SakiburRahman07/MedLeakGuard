@@ -1,0 +1,19 @@
+# SPDX-License-Identifier: Apache-2.0
+# Metadata-only patient audit; paths should reference locally permitted NIH images.
+input:
+  manifest: ../data/nih_chestxray14/canonical_manifest.csv
+  data_root: ../data/nih_chestxray14/images
+privacy:
+  mode: hash
+audit:
+  entity_columns: [patient_id]
+  metadata_fields: [patient_id, institution_id, device_id, modality]
+  shortcut_test: true
+  permutation_count: 1000
+splitting:
+  mode: repair
+  hard_identity_columns: [patient_id]
+runtime:
+  output_dir: ../outputs/nih_metadata
+  seed: 42
+

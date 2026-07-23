@@ -1,0 +1,16 @@
+cff-version: 1.2.0
+message: "If you use MedLeakGuard, please cite the software and its archived release."
+title: "MedLeakGuard: A Graph-Based Toolkit for Leakage Detection, Provenance Auditing, and Safe Splitting of Medical-Imaging Datasets"
+type: software
+version: 0.1.0
+date-released: 2026-07-23
+license: Apache-2.0
+authors:
+  - name: "MedLeakGuard contributors"
+repository-code: "https://github.com/GITHUB_USERNAME/medleakguard"
+url: "https://github.com/GITHUB_USERNAME/medleakguard"
+keywords:
+  - medical imaging
+  - data leakage
+  - reproducibility
+

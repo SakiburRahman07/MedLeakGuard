@@ -1,0 +1,21 @@
+# SPDX-License-Identifier: Apache-2.0
+input:
+  manifest: ../data/benchmark_generated_at_runtime.csv
+privacy:
+  mode: hash
+verification:
+  multi_orientation: true
+audit:
+  shortcut_test: false
+  permutation_count: 0
+splitting:
+  mode: repair
+benchmark:
+  enabled: true
+  sizes: [1000, 5000, 10000, 25000]
+  contamination_rates: [0.005, 0.01, 0.05, 0.10]
+  output_dir: ../outputs/benchmark_paper
+runtime:
+  output_dir: ../outputs/benchmark_internal
+  seed: 42
+

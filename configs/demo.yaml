@@ -1,0 +1,22 @@
+# SPDX-License-Identifier: Apache-2.0
+# Run `medleakguard demo --output outputs/demo` first to generate this manifest.
+input:
+  manifest: ../outputs/demo/synthetic_source/demo_manifest.csv
+privacy:
+  mode: hash
+  thumbnails: false
+verification:
+  multi_orientation: true
+  hard_ssim: 0.97
+  soft_ssim: 0.88
+audit:
+  permutation_count: 20
+  target_tokens: [malignant, benign]
+  non_feature_fields: [non_feature_note]
+splitting:
+  mode: repair
+  conflict_policy: quarantine
+runtime:
+  output_dir: ../outputs/demo
+  seed: 42
+
