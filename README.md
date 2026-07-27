@@ -109,6 +109,47 @@ The expected version for this release is `0.1.0`. Open `outputs/demo/audit_repor
 after completion. The demo needs no account, download, medical dataset, GPU, or external
 service.
 
+## Audit the Kaggle ISIC 2016 dataset
+
+The repository now has a dedicated adapter for the
+[ISIC 2016 Original Dataset](https://www.kaggle.com/datasets/mahmudulhasantasin/isic-2016-original-dataset).
+The Kaggle archive contains 900 official training images, 379 official test images, matching
+segmentation masks, and benign/malignant ground truth. MedLeakGuard validates all four parts
+but audits only the 1,279 dermoscopic JPEGs; segmentation masks are paired annotations, not
+independent samples.
+
+Install and authenticate the Kaggle CLI, then download the archive:
+
+```powershell
+python -m pip install kaggle
+kaggle auth login
+kaggle datasets download -d mahmudulhasantasin/isic-2016-original-dataset `
+  -p data/isic2016 --unzip
+```
+
+After the download, prepare and run the complete audit:
+
+```powershell
+medleakguard prepare-isic2016 --data-root data/isic2016 `
+  --manifest data/isic2016/medleakguard_manifest.csv
+medleakguard validate --config configs/isic2016.yaml
+medleakguard run --config configs/isic2016.yaml
+```
+
+Or prepare and run it in one command:
+
+```powershell
+medleakguard isic2016 --data-root data/isic2016 --output outputs/isic2016
+```
+
+Open `outputs/isic2016/audit_report.html` when the run finishes. The adapter preserves and
+locks the official test split, records the Kaggle source/version/license, checks that every
+label has a JPEG and segmentation mask, and rejects incomplete archives by default.
+
+The Kaggle copy does not contain patient or lesion identifiers. MedLeakGuard therefore
+reports those independence checks as unavailable. Image duplicate auditing can reveal
+content overlap, but it cannot certify that the official split is patient-independent.
+
 ## Verify that the project is working
 
 Run the complete quality and test suite from the activated virtual environment:
@@ -128,7 +169,7 @@ stale cache, or a previous process owning the prior test directory. The
 directories are disposable and excluded from Git. You do not need to run the
 tests as Administrator.
 
-For v0.1.0, the current suite contains 31 passing tests and enforces at least 85% core
+For v0.1.0, the current suite contains 36 passing tests and enforces at least 85% core
 coverage. A successful run reports no Ruff or mypy errors, all tests passing, and a wheel
 plus source archive under `dist/`.
 
@@ -171,11 +212,12 @@ The paper profile is intentionally compute-intensive.
 ```bash
 medleakguard validate --config configs/demo.yaml
 medleakguard run --config configs/demo.yaml
+medleakguard isic2016 --data-root data/isic2016 --output outputs/isic2016
 medleakguard benchmark --config configs/benchmark_quick.yaml
 ```
 
 Stage commands are `validate`, `ingest`, `fingerprint`, `audit`, `split`, `report`, `run`,
-`demo`, and `benchmark`.
+`demo`, `prepare-isic2016`, `isic2016`, and `benchmark`.
 
 ```python
 from medleakguard import AuditConfig, Auditor
@@ -228,8 +270,9 @@ allowlist; DICOM PHI is not exported. Audits make no external API calls.
 ## Dataset and license policy
 
 MedLeakGuard does not download, redistribute, or bypass access controls for ISIC, HAM10000,
-NIH ChestX-ray14, or other datasets. Users must obtain data lawfully, retain upstream
-licenses, and prepare canonical manifests. Synthetic fixtures are Apache-2.0.
+NIH ChestX-ray14, or other datasets. Users must obtain data lawfully and retain upstream
+licenses. The ISIC 2016 adapter prepares a local Kaggle download without copying images into
+the repository or public outputs. Synthetic fixtures are Apache-2.0.
 
 ## Benchmarks and experiments
 
@@ -243,7 +286,7 @@ Controlled benchmarks inject known byte, pixel, transform, entity, label, path, 
 cross-dataset contamination. Calibration/development pairs are separate from untouched test
 pairs. Result tables are generated from actual output files.
 
-The optional ISIC model-impact experiment compares identical ResNet-18 training under naïve
+The optional ISIC model-impact experiment compares identical ResNet-18 training under naive
 image-level and lesion-safe splits; it is an impact study, not a state-of-the-art claim. No
 result is supplied unless the permitted local data and computation are actually available.
 

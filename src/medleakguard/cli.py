@@ -11,6 +11,10 @@ import typer
 from medleakguard import __version__
 from medleakguard.benchmark import run_benchmark
 from medleakguard.config import AuditConfig
+from medleakguard.datasets import (
+    build_isic2016_config,
+    prepare_isic2016_manifest,
+)
 from medleakguard.demo import create_demo_dataset, write_demo_config
 from medleakguard.pipeline import Auditor
 
@@ -157,6 +161,79 @@ def demo(
         config_path = write_demo_config(workspace, manifest, output, seed)
         result = Auditor(AuditConfig.from_yaml(config_path)).run()
         typer.echo(f"Demo report: {result.report_path}")
+    except Exception as exc:
+        _fail(exc)
+
+
+@app.command("prepare-isic2016")
+def prepare_isic2016(
+    data_root: Path = typer.Option(
+        ...,
+        "--data-root",
+        exists=True,
+        file_okay=False,
+        help="Directory containing the extracted Kaggle ISIC 2016 archive.",
+    ),
+    manifest: Path = typer.Option(
+        Path("data/isic2016/medleakguard_manifest.csv"),
+        "--manifest",
+        dir_okay=False,
+        help="Private source manifest to create.",
+    ),
+    allow_partial: bool = typer.Option(
+        False,
+        "--allow-partial",
+        help="Permit a reduced fixture instead of requiring all 1,279 images.",
+    ),
+) -> None:
+    """Prepare the Kaggle ISIC 2016 archive for a configured audit."""
+
+    try:
+        prepared = prepare_isic2016_manifest(
+            data_root,
+            manifest,
+            strict_counts=not allow_partial,
+        )
+        typer.echo(json.dumps(prepared.to_dict(), indent=2))
+    except Exception as exc:
+        _fail(exc)
+
+
+@app.command("isic2016")
+def isic2016(
+    data_root: Path = typer.Option(
+        ...,
+        "--data-root",
+        exists=True,
+        file_okay=False,
+        help="Directory containing the extracted Kaggle ISIC 2016 archive.",
+    ),
+    output: Path = typer.Option(
+        Path("outputs/isic2016"),
+        "--output",
+        file_okay=False,
+    ),
+    seed: int = typer.Option(42, "--seed"),
+    allow_partial: bool = typer.Option(
+        False,
+        "--allow-partial",
+        help="Permit a reduced fixture instead of requiring all 1,279 images.",
+    ),
+) -> None:
+    """Prepare and audit a locally downloaded Kaggle ISIC 2016 dataset."""
+
+    try:
+        output = output.expanduser().resolve()
+        source_manifest = output / ".private" / "isic2016_source_manifest.csv"
+        prepared = prepare_isic2016_manifest(
+            data_root,
+            source_manifest,
+            strict_counts=not allow_partial,
+        )
+        result = Auditor(build_isic2016_config(prepared.manifest_path, output, seed=seed)).run()
+        typer.echo(
+            f"ISIC 2016 audit complete: {prepared.samples} images; report: {result.report_path}"
+        )
     except Exception as exc:
         _fail(exc)
 

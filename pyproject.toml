@@ -71,6 +71,7 @@ packages = ["src/medleakguard"]
 [tool.ruff]
 line-length = 100
 target-version = "py310"
+extend-exclude = [".agents", ".codex"]
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "B", "UP", "SIM", "RUF"]
@@ -82,7 +83,9 @@ ignore = ["E501"]
 "notebooks/*.ipynb" = ["E402", "I001"]
 
 [tool.mypy]
-python_version = "3.10"
+# Static analysis runs in the Python 3.12 quality job. Python 3.10 syntax
+# compatibility is enforced separately by Ruff and the test matrix.
+python_version = "3.12"
 strict = true
 packages = ["medleakguard"]
 warn_unused_ignores = true

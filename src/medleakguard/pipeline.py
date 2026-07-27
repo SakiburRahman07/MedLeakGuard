@@ -10,7 +10,7 @@ import sys
 import time
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any, cast
+from typing import Any
 
 import pandas as pd
 import psutil
@@ -184,7 +184,7 @@ class Auditor:
             record["evidence"] = json.dumps(record["evidence"], sort_keys=True, default=str)
             record["thresholds"] = json.dumps(record["thresholds"], sort_keys=True, default=str)
             records.append(record)
-        return cast(pd.DataFrame, pd.DataFrame(records, columns=FINDING_COLUMNS))
+        return pd.DataFrame(records, columns=FINDING_COLUMNS)
 
     def run(self) -> AuditResult:
         """Run ingestion through provenance and return the generated artifacts."""

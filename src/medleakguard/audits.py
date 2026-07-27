@@ -422,10 +422,7 @@ def _cross_dataset_table(findings: list[Finding], manifest: pd.DataFrame) -> pd.
             rows.append(
                 {"dataset_a": left, "dataset_b": right, "overlap_count": counts.get(key, 0)}
             )
-    return cast(
-        pd.DataFrame,
-        pd.DataFrame(rows, columns=["dataset_a", "dataset_b", "overlap_count"]),
-    )
+    return pd.DataFrame(rows, columns=["dataset_a", "dataset_b", "overlap_count"])
 
 
 def _cluster_table(graph: EvidenceGraph) -> pd.DataFrame:
@@ -442,10 +439,7 @@ def _cluster_table(graph: EvidenceGraph) -> pd.DataFrame:
                     "component_size": len(component),
                 }
             )
-    return cast(
-        pd.DataFrame,
-        pd.DataFrame(rows, columns=["component_id", "sample_id", "component_size"]),
-    )
+    return pd.DataFrame(rows, columns=["component_id", "sample_id", "component_size"])
 
 
 def _metrics(

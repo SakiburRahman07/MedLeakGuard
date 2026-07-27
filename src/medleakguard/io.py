@@ -5,7 +5,7 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
-from typing import Any, Literal, cast
+from typing import Any, Literal
 
 import pandas as pd
 from PIL import Image, UnidentifiedImageError
@@ -47,7 +47,7 @@ def _read_manifest(path: Path) -> pd.DataFrame:
         data = json.loads(path.read_text(encoding="utf-8"))
         if isinstance(data, dict) and "samples" in data:
             data = data["samples"]
-        return cast(pd.DataFrame, pd.DataFrame(data))
+        return pd.DataFrame(data)
     if suffix == ".jsonl":
         return pd.read_json(path, lines=True, dtype=False)
     if suffix in {".parquet", ".pq"}:
@@ -94,10 +94,7 @@ def _discover_folder(config: AuditConfig) -> pd.DataFrame:
             except (ImportError, OSError):
                 pass
         records.append(record)
-    return cast(
-        pd.DataFrame,
-        pd.DataFrame(records) if records else pd.DataFrame(columns=REQUIRED_COLUMNS),
-    )
+    return pd.DataFrame(records) if records else pd.DataFrame(columns=REQUIRED_COLUMNS)
 
 
 def _resolve_file_path(value: str, config: AuditConfig) -> Path:
@@ -273,13 +270,13 @@ def ingest_manifest(config: AuditConfig, *, check_decode: bool = True) -> Ingest
             )
         )
 
-    available = {
-        "raw_file": frame["path"].notna().any(),
-        "decoded_pixels": frame["path"].notna().any(),
-        "split": frame["split"].notna().any(),
-        "label": frame["label"].notna().any(),
-        "temporal": frame["acquisition_datetime"].notna().any(),
-        "cross_dataset": frame["dataset_id"].nunique(dropna=True) > 1,
-        **{f"entity:{column}": frame[column].notna().any() for column in ENTITY_COLUMNS},
+    available: dict[str, bool] = {
+        "raw_file": bool(frame["path"].notna().any()),
+        "decoded_pixels": bool(frame["path"].notna().any()),
+        "split": bool(frame["split"].notna().any()),
+        "label": bool(frame["label"].notna().any()),
+        "temporal": bool(frame["acquisition_datetime"].notna().any()),
+        "cross_dataset": bool(frame["dataset_id"].nunique(dropna=True) > 1),
+        **{f"entity:{column}": bool(frame[column].notna().any()) for column in ENTITY_COLUMNS},
     }
     return IngestResult(frame.reset_index(drop=True), issues, available)

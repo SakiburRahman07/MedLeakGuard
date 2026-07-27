@@ -14,6 +14,11 @@ classes remain missing and are reported.
 Dates are parsed as UTC. Accepted split names are `train`, `val`, `test`, and `quarantine`;
 common aliases are normalized and custom aliases may be configured.
 
+`configs/isic2016.yaml` consumes the manifest produced by `prepare-isic2016`. It locks the
+official test samples and uses only train/test destinations in the original 900/379
+proportion. No patient or lesion hard-identity column is configured because the Kaggle
+archive does not provide those fields.
+
 ## Privacy
 
 `privacy.mode` is `hash` by default. Set `MEDLEAKGUARD_ID_KEY` for stable cross-run
@@ -39,4 +44,3 @@ Ratios default to 70/15/15. Generate mode ignores existing assignment preference
 mode minimizes moves before balance. Configured identities and hard image/derivation edges
 are indivisible. A label-conflict component quarantines by default. Locked-test and
 forward-time rules are opt-in.
-

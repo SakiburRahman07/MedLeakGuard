@@ -1,0 +1,32 @@
+# SPDX-License-Identifier: Apache-2.0
+# First run:
+# medleakguard prepare-isic2016 --data-root data/isic2016 \
+#   --manifest data/isic2016/medleakguard_manifest.csv
+input:
+  manifest: ../data/isic2016/medleakguard_manifest.csv
+  dataset_id: isic2016_kaggle_v1
+privacy:
+  mode: hash
+  thumbnails: false
+verification:
+  multi_orientation: false
+audit:
+  # The Kaggle archive does not provide patient or lesion identifiers.
+  entity_columns: []
+  metadata_fields: [dataset_id, modality]
+  shortcut_test: false
+  permutation_count: 0
+splitting:
+  mode: repair
+  # Preserve the official 900/379 train/test proportions and lock test images.
+  ratios:
+    train: 0.703674745895231
+    test: 0.296325254104769
+  hard_identity_columns: []
+  locked_test: true
+  conflict_policy: quarantine
+reporting:
+  title: MedLeakGuard ISIC 2016 Leakage Audit
+runtime:
+  output_dir: ../outputs/isic2016
+  seed: 42

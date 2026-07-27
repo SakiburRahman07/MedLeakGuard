@@ -6,7 +6,7 @@ from __future__ import annotations
 import html
 import json
 from pathlib import Path
-from typing import Any, cast
+from typing import Any
 
 import pandas as pd
 import plotly.express as px
@@ -102,7 +102,7 @@ def _table(frame: pd.DataFrame, limit: int = 200) -> str:
                 json.dumps(value, sort_keys=True) if isinstance(value, (dict, list)) else value
             )
         )
-    result = cast(str, display.to_html(index=False, escape=True, border=0))
+    result = display.to_html(index=False, escape=True, border=0)
     if len(frame) > limit:
         result += f"<p class='muted'>Showing {limit} of {len(frame)} rows.</p>"
     return result

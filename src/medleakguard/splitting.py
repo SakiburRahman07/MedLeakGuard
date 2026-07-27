@@ -273,8 +273,8 @@ def generate_safe_splits(
     for component_id, samples in sorted(components.items()):
         safe_split = assigned[component_id]
         for sample_id in sorted(samples):
-            original = indexed.loc[sample_id, "split"]
-            original_text = "" if pd.isna(original) else str(original)
+            original_value: Any = indexed.at[sample_id, "split"]
+            original_text: str = "" if pd.isna(original_value) else str(original_value)
             rows.append(
                 {
                     "sample_id": sample_id,

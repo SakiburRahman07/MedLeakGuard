@@ -10,7 +10,6 @@ import secrets
 import stat
 from contextlib import suppress
 from pathlib import Path
-from typing import cast
 
 import pandas as pd
 
@@ -83,4 +82,4 @@ class PrivacyGuard:
                 result[column] = result[column].map(lambda value: self.token(value, "sample"))
         if "path" in result and not self.config.export_paths:
             result["path"] = result["path"].map(lambda value: self.token(value, "path"))
-        return cast(pd.DataFrame, result)
+        return result
