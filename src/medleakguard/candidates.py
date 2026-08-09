@@ -3,16 +3,21 @@
 
 from __future__ import annotations
 
+import heapq
 from collections.abc import Iterable
 from dataclasses import dataclass
-from typing import TypeAlias
 
 import numpy as np
 import pandas as pd
 
 from medleakguard.config import AuditConfig
 
-BKNode: TypeAlias = tuple[str, str, dict[int, "BKNode"]]
+
+@dataclass(slots=True)
+class BKNode:
+    value: str
+    sample_ids: list[str]
+    children: dict[int, BKNode]
 
 
 def hamming_distance(left: str, right: str) -> int:
@@ -44,30 +49,37 @@ class BKTree:
 
     def add(self, value: str, sample_id: str) -> None:
         if self.root is None:
-            self.root = (value, sample_id, {})
+            self.root = BKNode(value, [sample_id], {})
             return
         node = self.root
         while True:
-            distance = hamming_distance(value, node[0])
-            children = node[2]
+            distance = hamming_distance(value, node.value)
+            if distance == 0:
+                node.sample_ids.append(sample_id)
+                return
+            children = node.children
             child = children.get(distance)
             if child is None:
-                children[distance] = (value, sample_id, {})
+                children[distance] = BKNode(value, [sample_id], {})
                 return
             node = child
 
-    def query(self, value: str, max_distance: int) -> list[tuple[int, str]]:
+    def query(
+        self, value: str, max_distance: int, max_results: int | None = None
+    ) -> list[tuple[int, str]]:
         if self.root is None:
             return []
         results: list[tuple[int, str]] = []
         stack = [self.root]
         while stack:
             node = stack.pop()
-            distance = hamming_distance(value, node[0])
+            distance = hamming_distance(value, node.value)
             if distance <= max_distance:
-                results.append((distance, node[1]))
+                results.extend((distance, sample_id) for sample_id in node.sample_ids)
             lower, upper = distance - max_distance, distance + max_distance
-            stack.extend(child for edge, child in node[2].items() if lower <= edge <= upper)
+            stack.extend(child for edge, child in node.children.items() if lower <= edge <= upper)
+        if max_results is not None:
+            return heapq.nsmallest(max_results, results)
         return sorted(results)
 
 
@@ -92,7 +104,7 @@ def _perceptual_pairs(
         sample_id = str(row.sample_id)
         if not value:
             continue
-        for distance, other in tree.query(value, max_distance)[:max_candidates_per_sample]:
+        for distance, other in tree.query(value, max_distance, max_candidates_per_sample):
             yield CandidatePair.normalized(sample_id, other, column, distance)
         tree.add(value, sample_id)
 

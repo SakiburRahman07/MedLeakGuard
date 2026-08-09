@@ -5,6 +5,7 @@ import builtins
 from pathlib import Path
 
 import numpy as np
+import pandas as pd
 import pytest
 from PIL import Image
 
@@ -18,6 +19,7 @@ from medleakguard.fingerprints import (
     whash,
 )
 from medleakguard.io import ingest_manifest
+from medleakguard.pipeline import Auditor
 from medleakguard.privacy import PrivacyGuard
 
 
@@ -87,3 +89,41 @@ def test_fingerprint_manifest_corrupt_and_optional_whash(
     monkeypatch.setattr(builtins, "__import__", missing_pywt)
     with pytest.raises(RuntimeError, match="wavelet"):
         whash(np.zeros((16, 16), dtype=np.uint8))
+
+
+def test_incremental_fingerprint_cache_recomputes_only_changed_file(
+    tmp_path: Path, manifest_factory
+) -> None:
+    frame, _, config = manifest_factory(count=4)
+    config.runtime.output_dir = tmp_path / "incremental"
+    config.runtime.workers = 1
+    guard = PrivacyGuard(config.privacy, config.runtime.output_dir)
+    ingest = ingest_manifest(config, check_decode=False)
+    output = config.runtime.output_dir / "fingerprints.parquet"
+    config.runtime.output_dir.mkdir(parents=True, exist_ok=True)
+    _, _, first_hit, first_reused = Auditor(config)._fingerprint_with_cache(
+        ingest.manifest, guard, output
+    )
+    assert not first_hit and first_reused == 0
+    changed = Path(frame.loc[1, "path"])
+    with Image.open(changed) as image:
+        adjusted = np.asarray(image).copy()
+    adjusted[0, 0] = (int(adjusted[0, 0]) + 1) % 255
+    Image.fromarray(adjusted).save(changed)
+    _, _, second_hit, second_reused = Auditor(config)._fingerprint_with_cache(
+        ingest.manifest, guard, output
+    )
+    assert not second_hit
+    assert second_reused == 3
+
+
+def test_parallel_fingerprints_equal_serial(manifest_factory) -> None:
+    frame, _, config = manifest_factory(count=256)
+    config.runtime.workers = 1
+    serial, serial_errors = fingerprint_manifest(config, frame)
+    config.runtime.workers = 2
+    parallel, parallel_errors = fingerprint_manifest(config, frame)
+    assert not serial_errors and not parallel_errors
+    pd.testing.assert_frame_equal(
+        serial.drop(columns="config_hash"), parallel.drop(columns="config_hash")
+    )

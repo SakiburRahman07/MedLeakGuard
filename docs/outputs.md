@@ -8,6 +8,11 @@ detector version, and recommendation.
 component, movement status, and quarantine reason. Every component has exactly one safe
 split.
 
+`candidates.parquet` and `verified_pairs.parquet` contain pseudonymous endpoints and
+machine-readable detector state. They allow compatible runs to resume without repeating
+candidate search or pair verification. Interrupted checkpoints under `.cache/verification`
+also contain pseudonyms rather than raw paths or identifiers.
+
 Metrics include:
 
 - `SCR_r(A→B)`: unique samples in B connected to any sample in A by relation r, divided by |B|.
@@ -18,6 +23,8 @@ Metrics include:
 - Split sizes, class/site diagnostics, moved and quarantined samples.
 - In experiments, `ΔM = M_naive - M_safe`.
 
+Runtime metrics additionally record stage times, resolved workers, pair throughput,
+fingerprint/verification reuse, and decoded image-cache hits, misses, and evictions.
+
 Finding tables can be empty while retaining their schema. Unavailable checks are explicit in
 `audit_summary.json` and the HTML report.
-

@@ -41,6 +41,8 @@ def test_complete_demo_outputs_and_privacy(tmp_path: Path) -> None:
         "resolved_config",
         "canonical_manifest",
         "fingerprints",
+        "candidates",
+        "verified_pairs",
         "findings",
         "duplicate_clusters",
         "entity_fragmentation",
@@ -73,6 +75,9 @@ def test_complete_demo_outputs_and_privacy(tmp_path: Path) -> None:
     assert "LESION_SECRET" not in public_text
     assert "SAMPLE_SECRET" not in public_text
     assert json.loads(truth.read_text(encoding="utf-8"))["pairs"]
+    assert "RAW_SAMPLE" not in result.outputs["verified_pairs"].read_bytes().decode(
+        "latin-1", errors="ignore"
+    )
 
 
 def test_stage_methods(tmp_path: Path, manifest_factory) -> None:
@@ -84,3 +89,34 @@ def test_stage_methods(tmp_path: Path, manifest_factory) -> None:
     assert auditor.fingerprint().stat().st_size > 0
     assert auditor.fingerprint().stat().st_size > 0
     assert "cache_hit=True" in (config.runtime.output_dir / "run.log").read_text(encoding="utf-8")
+
+
+def test_complete_run_reuses_detector_stages_after_reporting_change(
+    tmp_path: Path, manifest_factory
+) -> None:
+    _, _, config = manifest_factory(count=6, duplicate=True)
+    config.runtime.output_dir = tmp_path / "resumable"
+    config.runtime.workers = 1
+    first = Auditor(config).run()
+    first_findings = pd.read_csv(first.outputs["findings"])
+    config.reporting.title = "Changed title only"
+    second = Auditor(config).run()
+    second_findings = pd.read_csv(second.outputs["findings"])
+    pd.testing.assert_frame_equal(first_findings, second_findings)
+    assert second.metrics["fingerprint_records_reused"] == 6
+    assert second.metrics["candidate_cache_hit"]
+    assert second.metrics["verification_cache_hits"] == second.metrics["verified_pairs"]
+    assert second.metrics["verification_computed_pairs"] == 0
+
+
+def test_corrupt_verification_cache_is_recomputed(tmp_path: Path, manifest_factory) -> None:
+    _, _, config = manifest_factory(count=5, duplicate=True)
+    config.runtime.output_dir = tmp_path / "corrupt_cache"
+    config.runtime.workers = 1
+    first = Auditor(config).run()
+    first.outputs["verified_pairs"].write_text("not parquet", encoding="utf-8")
+    for part in (config.runtime.output_dir / ".cache" / "verification").glob("*.parquet"):
+        part.write_text("not parquet", encoding="utf-8")
+    second = Auditor(config).run()
+    assert second.metrics["verification_cache_hits"] == 0
+    assert second.metrics["verification_computed_pairs"] == second.metrics["verified_pairs"]

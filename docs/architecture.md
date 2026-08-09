@@ -18,7 +18,13 @@ remain visible but do not merge split components.
 Core processing is local and CPU-compatible. Optional providers implement explicit
 interfaces and import their stacks only when enabled.
 
-Fingerprint Parquet caches are reused only when the resolved configuration hash,
-pseudonymous sample set, file size, and nanosecond modification time all match. Perceptual
-BK-tree results are deterministically capped per sample so dense hash regions cannot
-degenerate into an implicit all-pairs workload.
+Fingerprint rows are reused independently using a stage hash, pseudonymous sample ID, file
+size, and nanosecond modification time. Candidate and verification caches have their own
+stage hashes, so reporting and splitting changes do not invalidate detector evidence.
+Verification writes atomic pseudonymous checkpoint parts and reconstructs results in the
+original candidate order.
+
+Identical BK-tree values share one node instead of forming a zero-distance chain. Queries are
+bounded deterministically by `(distance, sample_id)`. Fingerprinting and verification use
+ordered process pools, one numerical thread per worker, and byte-bounded exact-array LRU
+caches. These resource settings do not change hashes, SSIM/NCC, thresholds, or evidence.

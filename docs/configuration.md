@@ -38,6 +38,19 @@ medical-imaging thresholds. Calibrate them on untouched, modality-specific pairs
 Exact hashes use efficient grouping. pHash/dHash use a BK-tree. Embeddings use FAISS when
 installed or scikit-learn nearest neighbors. All-pairs comparison is not a default path.
 
+## Performance and resumability
+
+`runtime.workers: 0` automatically uses the available logical CPUs; set it to `1` for the
+serial reference path. `runtime.cache_mode` is `reuse` by default. `refresh` recomputes every
+detector stage, while `off` also disables resumable verification-part writes.
+`progress_interval_seconds` controls verification progress and ETA messages in `run.log`.
+
+`verification.image_cache_mb` is a total budget divided between workers for exact decoded
+arrays. `verification.chunk_size` controls ordered work and checkpoint chunks. Neither option
+changes detector evidence. Fingerprint, candidate, and verification caches use independent
+configuration hashes, so reporting or splitting changes do not force image decoding or
+SSIM/NCC to run again. A changed source invalidates its fingerprint and affected pairs.
+
 ## Splitting
 
 Ratios default to 70/15/15. Generate mode ignores existing assignment preference; repair

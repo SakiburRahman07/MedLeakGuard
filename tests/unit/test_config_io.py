@@ -29,6 +29,21 @@ def test_config_yaml_resolution_and_hash(tmp_path: Path, manifest_factory) -> No
     assert config.input.manifest == manifest.resolve()
     assert config.runtime.output_dir == (tmp_path / "run").resolve()
     assert config.config_hash() == config.config_hash()
+    assert config.runtime.resolved_workers >= 1
+
+
+def test_stage_hashes_ignore_unrelated_and_performance_settings(manifest_factory) -> None:
+    _, _, config = manifest_factory()
+    fingerprint_hash = config.stage_hash("fingerprint")
+    verification_hash = config.stage_hash("verification")
+    config.reporting.title = "A different report"
+    config.splitting.local_iterations += 1
+    config.verification.image_cache_mb += 64
+    config.verification.chunk_size += 1
+    assert config.stage_hash("fingerprint") == fingerprint_hash
+    assert config.stage_hash("verification") == verification_hash
+    config.verification.hard_ssim -= 0.01
+    assert config.stage_hash("verification") != verification_hash
 
 
 def test_config_rejects_unknown_and_invalid_ratio(manifest_factory) -> None:

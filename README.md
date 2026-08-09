@@ -20,6 +20,7 @@ splits without breaking high-confidence components.
   provenance audits.
 - Typed hard/soft evidence graph with deterministic component-safe split generation/repair.
 - HMAC pseudonyms by default and no report thumbnails.
+- Deterministic multicore fingerprinting and verification with incremental resumable caches.
 - Self-contained HTML, Parquet/CSV/JSON outputs, controlled benchmarks, and provenance.
 
 ## Create a virtual environment and install
@@ -169,7 +170,7 @@ stale cache, or a previous process owning the prior test directory. The
 directories are disposable and excluded from Git. You do not need to run the
 tests as Administrator.
 
-For v0.1.0, the current suite contains 36 passing tests and enforces at least 85% core
+For v0.1.0, the current suite contains 43 passing tests and enforces at least 85% core
 coverage. A successful run reports no Ruff or mypy errors, all tests passing, and a wheel
 plus source archive under `dist/`.
 
@@ -206,6 +207,26 @@ medleakguard benchmark --config configs/benchmark_paper.yaml
 ```
 
 The paper profile is intentionally compute-intensive.
+
+## Run HAM10000 efficiently
+
+Prepare a canonical manifest at `data/ham10000/medleakguard_manifest.csv`, then run the
+optimized profile without changing the detector policy:
+
+```powershell
+medleakguard validate --config configs/ham10000_optimized.yaml
+medleakguard run --config configs/ham10000_optimized.yaml
+```
+
+`workers: 0` uses the available logical CPUs. Progress, throughput, and ETA are written to
+`outputs/ham10000/run.log`. Repeating the command reuses unchanged fingerprints, candidates,
+and verified pairs. Compatible chunks from an interrupted run are also resumed.
+
+For a fresh timing run, set `runtime.cache_mode: refresh`. For the deterministic serial
+reference, also set `runtime.workers: 1`. Do not disable verification or reduce the Hamming
+radius merely to obtain a faster paper result, because those settings alter the method. CUDA
+is not used for core SSIM/NCC in this release because the accelerated path is required to
+produce finding-equivalent output.
 
 ## CLI and Python
 
@@ -246,7 +267,8 @@ normalization, timestamp, DICOM, and threshold details.
 
 Every complete run writes:
 
-- `resolved_config.yaml`, `canonical_manifest.parquet`, and `fingerprints.parquet`;
+- `resolved_config.yaml`, `canonical_manifest.parquet`, `fingerprints.parquet`,
+  `candidates.parquet`, and `verified_pairs.parquet`;
 - `findings.csv`, `duplicate_clusters.csv`, `entity_fragmentation.csv`, and
   `cross_dataset_overlap.csv`;
 - `split_metrics.json`, `audit_summary.json`, `safe_splits.csv`, and

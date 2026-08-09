@@ -7,7 +7,8 @@ import hashlib
 import io
 import math
 from abc import ABC, abstractmethod
-from collections.abc import Iterable
+from collections.abc import Callable, Iterable
+from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
 from typing import Any
 
@@ -231,32 +232,94 @@ class ResNet18EmbeddingProvider(EmbeddingProvider):
 
 
 def fingerprint_manifest(
-    config: AuditConfig, manifest: pd.DataFrame
+    config: AuditConfig,
+    manifest: pd.DataFrame,
+    *,
+    progress_callback: Callable[[int, int], None] | None = None,
 ) -> tuple[pd.DataFrame, list[str]]:
     """Fingerprint every decodable image and return errors separately."""
 
-    records: list[dict[str, Any]] = []
-    errors: list[str] = []
-    for _, row in manifest.iterrows():
-        path = Path(str(row["path"]))
-        record: dict[str, Any] = {
-            "sample_id": str(row["sample_id"]),
-            "raw_sha256": "",
-            "pixel_sha256": "",
-            "width": pd.NA,
-            "height": pd.NA,
-            "mode": "",
-            "bit_depth": pd.NA,
-            "file_size": path.stat().st_size if path.is_file() else pd.NA,
-            "file_mtime_ns": path.stat().st_mtime_ns if path.is_file() else pd.NA,
-            "phash": "",
-            "dhash": "",
-            "whash": "",
-            "detector_version": __version__,
-            "canonical_version": CANONICAL_VERSION,
-            "config_hash": config.config_hash(),
-            "error": "",
-        }
+    inputs = [
+        (config, str(row.sample_id), str(row.path))
+        for row in manifest[["sample_id", "path"]].itertuples(index=False)
+    ]
+    workers = config.runtime.resolved_workers
+    # Process startup and scientific-stack imports dominate small manifests,
+    # especially with Windows spawn. Keep those on the exact serial path.
+    if workers > 1 and len(inputs) >= 256:
+        chunksize = max(1, min(64, len(inputs) // max(1, workers * 4)))
+        with ProcessPoolExecutor(max_workers=workers) as executor:
+            completed = []
+            for index, completed_value in enumerate(
+                executor.map(_fingerprint_record, inputs, chunksize=chunksize), start=1
+            ):
+                completed.append(completed_value)
+                if progress_callback is not None:
+                    progress_callback(index, len(inputs))
+    else:
+        completed = []
+        for index, fingerprint_input in enumerate(inputs, start=1):
+            completed.append(_fingerprint_record(fingerprint_input))
+            if progress_callback is not None:
+                progress_callback(index, len(inputs))
+    records = [record for record, _ in completed]
+    errors = [error for _, error in completed if error]
+    result = pd.DataFrame.from_records(records)
+    if config.fingerprints.embedding_provider == "resnet18" and not result.empty:
+        provider = ResNet18EmbeddingProvider(config.fingerprints.embedding_batch_size)
+        valid = result["error"].eq("")
+        vectors = provider.embed(Path(str(value)) for value in manifest.loc[valid, "path"])
+        result["embedding"] = None
+        result.loc[valid, "embedding"] = pd.Series(
+            [vector.astype(float).tolist() for vector in vectors], index=result.index[valid]
+        )
+        result["embedding_provider"] = provider.name
+        result["embedding_version"] = provider.version
+    return result, errors
+
+
+def _fingerprint_record(
+    value: tuple[AuditConfig, str, str],
+) -> tuple[dict[str, Any], str]:
+    """Compute one record in a process-safe, order-independent worker."""
+
+    config, sample_id, path_value = value
+    path = Path(path_value)
+    try:
+        stat_result = path.stat()
+        file_size: int | Any = stat_result.st_size
+        file_mtime_ns: int | Any = stat_result.st_mtime_ns
+    except OSError:
+        file_size = pd.NA
+        file_mtime_ns = pd.NA
+    record: dict[str, Any] = {
+        "sample_id": sample_id,
+        "raw_sha256": "",
+        "pixel_sha256": "",
+        "width": pd.NA,
+        "height": pd.NA,
+        "mode": "",
+        "bit_depth": pd.NA,
+        "file_size": file_size,
+        "file_mtime_ns": file_mtime_ns,
+        "phash": "",
+        "dhash": "",
+        "whash": "",
+        "detector_version": __version__,
+        "canonical_version": CANONICAL_VERSION,
+        "config_hash": config.config_hash(),
+        "fingerprint_config_hash": config.stage_hash("fingerprint"),
+        "error": "",
+    }
+    try:
+        try:
+            from threadpoolctl import threadpool_limits  # type: ignore[import-untyped]
+        except ImportError:
+            limit_context: Any = None
+        else:
+            limit_context = threadpool_limits(limits=1)
+        if limit_context is not None:
+            limit_context.__enter__()
         try:
             if config.fingerprints.raw_sha256:
                 record["raw_sha256"] = file_sha256(path)
@@ -270,25 +333,16 @@ def fingerprint_manifest(
                 record["dhash"] = dhash(array)
             if config.fingerprints.whash:
                 record["whash"] = whash(array)
-        except Exception as exc:
-            message = f"{type(exc).__name__}: {exc}"
-            record["error"] = message
-            errors.append(message)
-            if config.runtime.fail_on_corrupt:
-                raise ValueError("fingerprinting failed for a configured input file") from exc
-        records.append(record)
-    result = pd.DataFrame.from_records(records)
-    if config.fingerprints.embedding_provider == "resnet18" and not result.empty:
-        provider = ResNet18EmbeddingProvider(config.fingerprints.embedding_batch_size)
-        valid = result["error"].eq("")
-        vectors = provider.embed(Path(str(value)) for value in manifest.loc[valid, "path"])
-        result["embedding"] = None
-        result.loc[valid, "embedding"] = pd.Series(
-            [vector.astype(float).tolist() for vector in vectors], index=result.index[valid]
-        )
-        result["embedding_provider"] = provider.name
-        result["embedding_version"] = provider.version
-    return result, errors
+        finally:
+            if limit_context is not None:
+                limit_context.__exit__(None, None, None)
+    except Exception as exc:
+        message = f"{type(exc).__name__}: {exc}"
+        record["error"] = message
+        if config.runtime.fail_on_corrupt:
+            raise ValueError("fingerprinting failed for a configured input file") from exc
+        return record, message
+    return record, ""
 
 
 def image_bytes(array: np.ndarray, format_name: str = "PNG") -> bytes:

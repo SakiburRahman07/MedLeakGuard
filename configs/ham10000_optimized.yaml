@@ -1,0 +1,32 @@
+# SPDX-License-Identifier: Apache-2.0
+# Expected manifest columns include sample_id, path, dataset_id, split, label, and lesion_id.
+input:
+  manifest: ../data/ham10000/medleakguard_manifest.csv
+  data_root: ../data/ham10000
+privacy:
+  mode: hash
+fingerprints:
+  raw_sha256: true
+  pixel_sha256: true
+  phash: true
+  dhash: true
+candidates:
+  perceptual_max_distance: 10
+  max_candidates_per_sample: 20
+verification:
+  enabled: true
+  max_side: 512
+  image_cache_mb: 512
+  chunk_size: 512
+  multi_orientation: false
+  use_orb: false
+audit:
+  shortcut_test: false
+splitting:
+  mode: repair
+runtime:
+  output_dir: ../outputs/ham10000
+  seed: 42
+  workers: 0
+  cache_mode: reuse
+  progress_interval_seconds: 10

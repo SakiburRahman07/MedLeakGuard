@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 from pathlib import Path
 from typing import Any, Literal, cast
 
@@ -112,6 +113,8 @@ class VerificationConfig(StrictModel):
     multi_orientation: bool = False
     use_orb: bool = False
     embedding_min_cosine: float = Field(default=0.95, ge=-1.0, le=1.0)
+    image_cache_mb: int = Field(default=512, ge=0)
+    chunk_size: int = Field(default=256, ge=1)
 
 
 class AuditChecksConfig(StrictModel):
@@ -172,9 +175,18 @@ class BenchmarkConfig(StrictModel):
 class RuntimeConfig(StrictModel):
     output_dir: Path = Path("outputs/run")
     seed: int = 42
-    workers: int = Field(default=1, ge=1)
+    workers: int = Field(default=0, ge=0)
+    cache_mode: Literal["reuse", "refresh", "off"] = "reuse"
+    progress_interval_seconds: float = Field(default=10.0, gt=0.0)
     verbose: bool = False
     fail_on_corrupt: bool = False
+
+    @property
+    def resolved_workers(self) -> int:
+        """Return the requested worker count, resolving zero to available CPUs."""
+
+        available = max(1, os.cpu_count() or 1)
+        return available if self.workers == 0 else min(self.workers, available)
 
 
 class AuditConfig(StrictModel):
@@ -227,4 +239,20 @@ class AuditConfig(StrictModel):
         """Return a stable hash for cache and provenance validation."""
 
         payload = json.dumps(self.resolved_dict(), sort_keys=True, separators=(",", ":"))
+        return hashlib.sha256(payload.encode("utf-8")).hexdigest()
+
+    def stage_hash(self, stage: Literal["fingerprint", "candidates", "verification"]) -> str:
+        """Hash only configuration that can change a reusable detector stage."""
+
+        if stage == "fingerprint":
+            value: Any = {"fingerprints": self.fingerprints.model_dump(mode="json")}
+        elif stage == "candidates":
+            value = {"candidates": self.candidates.model_dump(mode="json")}
+        else:
+            value = {
+                "verification": self.verification.model_dump(
+                    mode="json", exclude={"image_cache_mb", "chunk_size"}
+                )
+            }
+        payload = json.dumps(value, sort_keys=True, separators=(",", ":"))
         return hashlib.sha256(payload.encode("utf-8")).hexdigest()

@@ -305,6 +305,7 @@ def run_benchmark(config: AuditConfig) -> Path:
             run_config.audit.permutation_count = min(config.audit.permutation_count, 20)
             run_config.audit.shortcut_test = False
             run_config.verification.multi_orientation = True
+            run_config.runtime.cache_mode = "refresh"
             tracemalloc.start()
             start = time.perf_counter()
             result = Auditor(run_config).run()
@@ -314,14 +315,20 @@ def run_benchmark(config: AuditConfig) -> Path:
             findings = pd.read_csv(result.outputs["findings"])
             truth = pd.read_csv(truth_path)
             privacy = PrivacyGuard(run_config.privacy, run_config.runtime.output_dir)
-            cached_manifest = Auditor(run_config).validate().manifest
+            run_config.runtime.cache_mode = "reuse"
             cache_start = time.perf_counter()
-            _, _, cache_hit = Auditor(run_config)._fingerprint_with_cache(
-                cached_manifest,
-                privacy,
-                run_config.runtime.output_dir / "fingerprints.parquet",
+            warm_result = Auditor(run_config).run()
+            warm_runtime_seconds = time.perf_counter() - cache_start
+            cache_hit = bool(warm_result.metrics["fingerprint_cache_hit"])
+            cached_fingerprint_seconds = float(warm_result.metrics["fingerprint_seconds"])
+            cold_detector_seconds = sum(
+                float(result.metrics["stage_seconds"][stage])
+                for stage in ("fingerprint", "candidates", "verification")
             )
-            cached_fingerprint_seconds = time.perf_counter() - cache_start
+            warm_detector_seconds = sum(
+                float(warm_result.metrics["stage_seconds"][stage])
+                for stage in ("fingerprint", "candidates", "verification")
+            )
             identifiers = set(truth["sample_a"].astype(str)) | set(truth["sample_b"].astype(str))
             token_map = {
                 identifier: privacy.token(identifier, "sample") for identifier in identifiers
@@ -351,6 +358,18 @@ def run_benchmark(config: AuditConfig) -> Path:
                     "cached_fingerprint_seconds": cached_fingerprint_seconds,
                     "cache_speedup": float(result.metrics["fingerprint_seconds"])
                     / max(cached_fingerprint_seconds, 1e-12),
+                    "warm_runtime_seconds": warm_runtime_seconds,
+                    "warm_run_speedup": runtime / max(warm_runtime_seconds, 1e-12),
+                    "cold_detector_seconds": cold_detector_seconds,
+                    "warm_detector_seconds": warm_detector_seconds,
+                    "detector_cache_speedup": cold_detector_seconds
+                    / max(warm_detector_seconds, 1e-12),
+                    "verification_cache_hits": warm_result.metrics["verification_cache_hits"],
+                    "verification_computed_pairs_warm": warm_result.metrics[
+                        "verification_computed_pairs"
+                    ],
+                    "cold_stage_seconds": json.dumps(result.metrics["stage_seconds"]),
+                    "warm_stage_seconds": json.dumps(warm_result.metrics["stage_seconds"]),
                 }
             )
     metrics_path = output_root / "benchmark_metrics.csv"
